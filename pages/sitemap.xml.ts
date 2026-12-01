@@ -6,7 +6,6 @@
 import { GetServerSideProps } from 'next'
 import fs from 'fs'
 import path from 'path'
-import { BUILD_DATE_ISO } from 'lib/build-date'
 
 // Ensure www is always used as primary domain
 const baseUrl = (() => {
@@ -75,13 +74,9 @@ function xmlEscape(s: string): string {
 }
 
 function generateSiteMap() {
-  // Use BUILD_DATE_ISO (frozen per deploy in next.config.js) rather than
-  // `new Date()`. With a dynamic timestamp the sitemap would advertise a
-  // fresh `<lastmod>` on every single URL every request -- Google treats
-  // that as "lastmod inflation" and starts distrusting the freshness
-  // signal. Build-stable lastmod changes only when the site actually
-  // redeploys, which is the correct signal.
-  const today = BUILD_DATE_ISO.split('T')[0]
+  // No <lastmod>: these pages have no stored content-change date. A request-time
+  // or deploy-time date would tell Google every URL changed on each deploy, so
+  // Google would learn to ignore the dates. Omitting it is the honest signal.
 
   // Image sitemap: every gallery image attached to the /photos URL
   // entry (the page where Google users will land if they click an
@@ -108,7 +103,6 @@ function generateSiteMap() {
     return `
        <url>
            <loc>${url}</loc>
-           <lastmod>${today}</lastmod>
            <changefreq>${changefreq}</changefreq>
            <priority>${priority}</priority>${images}
        </url>
@@ -120,7 +114,6 @@ function generateSiteMap() {
     return `
        <url>
            <loc>${xmlEscape(url)}</loc>
-           <lastmod>${today}</lastmod>
            <changefreq>weekly</changefreq>
            <priority>0.75</priority>
        </url>
@@ -150,7 +143,7 @@ export const getServerSideProps: GetServerSideProps = async ({ res }) => {
   res.setHeader('Content-Type', 'text/xml')
   // Allow brief CDN caching so Googlebot's sitemap crawl doesn't
   // repeatedly hit Vercel for identical content between deploys.
-  // Content-only revalidates when BUILD_DATE_ISO changes, i.e. on redeploy.
+  // Content only changes on redeploy.
   res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400')
   res.write(sitemap)
   res.end()
